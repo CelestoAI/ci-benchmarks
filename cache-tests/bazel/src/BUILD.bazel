@@ -1,0 +1,15 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+exports_files([
+    "gen_source.sh",
+    "lib_test.cc",
+    "app.cc",
+    "app_test.cc",
+])
+
+cc_library(
+    name = "core",
+    srcs = ["core.cc"],
+    hdrs = ["core.h"],
+    visibility = ["//visibility:public"],
+)

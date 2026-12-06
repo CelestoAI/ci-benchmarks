@@ -1,0 +1,17 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_test")
+load(":gen.bzl", "generated_libraries")
+
+LIBS = generated_libraries(60)
+
+cc_binary(
+    name = "app",
+    srcs = ["//src:app.cc"],
+    deps = LIBS,
+)
+
+cc_test(
+    name = "app_test",
+    srcs = ["//src:app_test.cc"],
+    deps = LIBS,
+    size = "small",
+)

@@ -1,0 +1,10 @@
+# Celesto CI writes this file on its runners when the Bazel remote cache is on.
+# It holds one line: build --remote_cache=http://<local proxy>/bazel/<job secret>
+try-import /run/celesto/bazel.bazelrc
+
+# Typical CI settings for an HTTP remote cache.
+build --remote_download_outputs=minimal
+build --remote_local_fallback
+build --remote_timeout=60
+build --incompatible_strict_action_env
+test --test_output=errors

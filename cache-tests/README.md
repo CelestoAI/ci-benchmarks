@@ -45,3 +45,27 @@ These scoping rules are the same as GitHub's own Actions cache.
 The workflows run only from **Run workflow**, except the pull-request job,
 which runs only for pull requests from branches of this repository; pull
 requests from forks never reach Celesto runners.
+
+## Bazel remote cache
+
+[`Cache tests - Bazel`](../.github/workflows/cache-bazel.yml) builds and tests
+the small C++ project in [`bazel/`](bazel/) (60 generated libraries, 61 tests).
+Its `.bazelrc` has `try-import /run/celesto/bazel.bazelrc`, the file Celesto
+runners write when the Bazel remote cache is on. Only jobs on the default
+branch write to the cache; pull requests and other branches only read it.
+
+Every action key includes the `salt` input, so a new salt starts from an empty
+cache. The job summary shows remote hits, executed actions and the hit rate.
+`expect=hits` fails below a 90% hit rate; `expect=misses` fails on any hit.
+
+```sh
+salt=s$(date +%s)
+gh workflow run cache-bazel.yml --ref main -f salt=$salt -f expect=misses   # cold, writes
+gh workflow run cache-bazel.yml --ref main -f salt=$salt -f expect=hits     # warm
+# Read only: a branch other than main never writes, so both runs miss.
+gh workflow run cache-bazel.yml --ref some-branch -f salt=r$salt -f expect=misses
+gh workflow run cache-bazel.yml --ref some-branch -f salt=r$salt -f expect=misses
+```
+
+A pull request that changes `cache-tests/bazel/` also runs it, with the salt
+`base`. It reads what `main` wrote for that salt.

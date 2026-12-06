@@ -2,3 +2,4 @@
 benchmark-events.jsonl
 benchmark-summary.md
 node_modules/
+cache-tests/bazel/bazel-*

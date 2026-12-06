@@ -1,0 +1,122 @@
+# Bazel remote cache test on Celesto CI.
+#
+# The project in cache-tests/bazel imports /run/celesto/bazel.bazelrc, which
+# Celesto runners write when the Bazel remote cache is on. Only default-branch
+# jobs write to the cache; pull requests and other branches only read it.
+#
+# Order (cache-tests/README.md):
+#   1. main, new salt, expect=misses  -> cold build, writes every result
+#   2. main, same salt, expect=hits   -> nearly every action is a remote hit
+#   3. other branch or pull request, new salt, run twice, expect=misses both
+#      times -> it reads but never writes
+#
+# `salt` goes into every action key (--action_env), so a new salt starts from
+# an empty cache without touching the code.
+name: Cache tests - Bazel
+on:
+  workflow_dispatch:
+    inputs:
+      salt:
+        description: Cache key salt (new value = cold cache)
+        type: string
+        default: base
+      expect:
+        description: What the remote cache must do
+        type: choice
+        options: [any, hits, misses]
+        default: any
+      runner:
+        description: Celesto runner label
+        type: string
+        default: celesto-large
+  push:
+    branches: [main]
+    paths: [cache-tests/bazel/**, .github/workflows/cache-bazel.yml]
+  pull_request:
+    paths: [cache-tests/bazel/**, .github/workflows/cache-bazel.yml]
+permissions:
+  contents: read
+jobs:
+  bazel:
+    name: bazel test (salt ${{ inputs.salt || 'base' }}, expect ${{ inputs.expect || 'any' }})
+    runs-on: ["self-hosted", "${{ inputs.runner || 'celesto-large' }}"]
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: cache-tests/bazel
+    env:
+      SALT: ${{ inputs.salt || 'base' }}
+      EXPECT: ${{ inputs.expect || 'any' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check the Celesto Bazel cache file
+        run: |
+          file=/run/celesto/bazel.bazelrc
+          if [ ! -f "$file" ]; then
+            echo "::error::$file is missing: the Bazel remote cache is off for this job"
+            exit 1
+          fi
+          # The address holds the job secret; print it with the secret hidden.
+          sed -E 's#/bazel/[^/[:space:]]+#/bazel/<secret>#' "$file"
+          grep -q '^build --remote_cache=http://' "$file"
+
+      - name: Install Bazelisk
+        run: |
+          if ! command -v bazelisk >/dev/null && ! command -v bazel >/dev/null; then
+            mkdir -p "$HOME/.local/bin"
+            curl -fsSL -o "$HOME/.local/bin/bazel" \
+              https://github.com/bazelbuild/bazelisk/releases/download/v1.27.0/bazelisk-linux-amd64
+            chmod +x "$HOME/.local/bin/bazel"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: bazel test //...
+        run: |
+          bazel=$(command -v bazelisk || command -v bazel)
+          start=$(date +%s)
+          set -o pipefail
+          "$bazel" test //... --color=no --curses=no --action_env=CELESTO_BAZEL_TEST_SALT="$SALT" 2>&1 | tee "$RUNNER_TEMP/bazel.log"
+          echo "WALL_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      - name: Check the remote cache result
+        if: always()
+        run: |
+          python3 - "$RUNNER_TEMP/bazel.log" <<'PY'
+          import os, re, sys
+
+          log = re.sub(r"\x1b\[[0-9;]*m", "", open(sys.argv[1], errors="replace").read())
+          lines = re.findall(r"INFO: (\d+) processes?: (.*)\.", log)
+          if not lines:
+              sys.exit("no 'INFO: N processes' line in the Bazel output")
+          total, parts = int(lines[-1][0]), lines[-1][1]
+          counts = {kind.strip(): int(n) for n, kind in re.findall(r"(\d+) ([a-z][a-z -]*)", parts)}
+          hits = counts.get("remote cache hit", 0)
+          internal = counts.get("internal", 0)
+          executed = sum(n for kind, n in counts.items() if kind not in ("remote cache hit", "internal"))
+          work = hits + executed
+          rate = hits / work if work else 0.0
+          warnings = len(re.findall(r"WARNING: .*[Rr]emote [Cc]ache", log))
+          ref = os.environ["GITHUB_REF"]
+          default = os.environ.get("DEFAULT_BRANCH", "main")
+          writer = os.environ["GITHUB_EVENT_NAME"] != "pull_request" and ref == f"refs/heads/{default}"
+          expect = os.environ["EXPECT"]
+          summary = (
+              "### Bazel remote cache\n\n"
+              "| salt | ref | cache role | wall | processes | remote hits | executed | hit rate | cache warnings |\n"
+              "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+              f"| `{os.environ['SALT']}` | `{ref}` | {'writes' if writer else 'read only'} "
+              f"| {os.environ.get('WALL_SECONDS', '?')} s | {total} | {hits} | {executed} | {rate:.0%} | {warnings} |\n\n"
+              f"Bazel: `{lines[-1][0]} processes: {parts}`\n"
+          )
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(summary)
+          if expect == "hits" and rate < 0.9:
+              sys.exit(f"expected remote cache hits, got {hits} of {work} actions ({rate:.0%})")
+          if expect == "misses" and hits:
+              sys.exit(f"expected no remote cache hits, got {hits}")
+          print(f"PASS expect={expect}")
+          PY
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
