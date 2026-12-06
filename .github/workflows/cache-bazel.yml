@@ -140,11 +140,13 @@ jobs:
                   break
               obj, i = dec.raw_decode(text, i)
               spawns.append(obj)
-          miss = [s for s in spawns if not s.get("remoteCacheHit")]
-          print(f"spawns={len(spawns)} remote_hits={len(spawns)-len(miss)} misses={len(miss)}")
-          print(collections.Counter((s.get("mnemonic"), s.get("remotable"), s.get("cacheable")) for s in miss).most_common(10))
-          for s in miss[:10]:
-              print(s.get("mnemonic"), s.get("targetLabel"), "remotable=", s.get("remotable"), "cacheable=", s.get("cacheable"), "runner=", s.get("runner"))
+          # `runner` says where each action ran: "remote cache hit" or a local strategy.
+          miss = [s for s in spawns if s.get("runner") != "remote cache hit"]
+          print(f"actions={len(spawns)} remote_hits={len(spawns) - len(miss)} misses={len(miss)}")
+          print("misses by mnemonic:", dict(collections.Counter(s.get("mnemonic") for s in miss).most_common(10)))
+          for s in miss[:20]:
+              print(f"  {s.get('mnemonic')} {s.get('targetLabel')} ran on {s.get('runner')}"
+                    f" (remotable={s.get('remotable')}, cacheable={s.get('cacheable')})")
           PY
 
       - name: Cache proxy diagnostics
