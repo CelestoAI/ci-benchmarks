@@ -76,7 +76,7 @@ jobs:
           bazel=$(command -v bazelisk || command -v bazel)
           start=$(date +%s)
           set -o pipefail
-          "$bazel" test //... --color=no --curses=no --action_env=CELESTO_BAZEL_TEST_SALT="$SALT" 2>&1 | tee "$RUNNER_TEMP/bazel.log"
+          "$bazel" test //... --announce_rc --color=no --curses=no --action_env=CELESTO_BAZEL_TEST_SALT="$SALT" 2>&1 | tee "$RUNNER_TEMP/bazel.log"
           echo "WALL_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
       - name: Check the remote cache result
@@ -120,3 +120,17 @@ jobs:
           PY
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+      - name: Cache proxy diagnostics
+        if: always()
+        run: |
+          # File modes and sizes only; never the token or the secret.
+          ls -l /run/celesto/ || true
+          url=$(sed -nE 's#^build --remote_cache=(.*)$#\1#p' /run/celesto/bazel.bazelrc)
+          miss=$(printf '0%.0s' {1..64})
+          echo "probe GET ac/<zeros>: $(curl -s -o /dev/null -w '%{http_code}' "$url/ac/$miss")"
+          echo "probe GET wrong secret: $(curl -s -o /dev/null -w '%{http_code}' "${url%/*}/$miss/ac/$miss")"
+          echo "--- proxy log (bazel, cache, warn) ---"
+          grep -iE 'bazel|warn|error|refus|breaker' /tmp/celesto-ci-cache-proxy.log | tail -40 || true
+          echo "--- proxy log tail ---"
+          tail -20 /tmp/celesto-ci-cache-proxy.log || true
