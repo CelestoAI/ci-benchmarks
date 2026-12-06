@@ -67,5 +67,10 @@ gh workflow run cache-bazel.yml --ref some-branch -f salt=r$salt -f expect=misse
 gh workflow run cache-bazel.yml --ref some-branch -f salt=r$salt -f expect=misses
 ```
 
+`flags` adds Bazel flags to the run, for example `-f flags=--jobs=64`. Every
+remote hit waits on a cache API call, so a warm build gets faster with more
+jobs than the runner has CPUs. The step "Actions that did not hit the remote
+cache" lists each action that ran locally, read from Bazel's execution log.
+
 A pull request that changes `cache-tests/bazel/` also runs it, with the salt
 `base`. It reads what `main` wrote for that salt.
