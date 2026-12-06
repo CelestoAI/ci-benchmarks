@@ -74,3 +74,12 @@ cache" lists each action that ran locally, read from Bazel's execution log.
 
 A pull request that changes `cache-tests/bazel/` also runs it, with the salt
 `base`. It reads what `main` wrote for that salt.
+
+### A real project: abseil-cpp
+
+[`Cache tests - Bazel (abseil-cpp)`](../.github/workflows/cache-bazel-abseil.yml)
+runs `bazel test //absl/...` on [abseil-cpp](https://github.com/abseil/abseil-cpp)
+at a pinned commit, with the same `salt`, `expect` and `flags` inputs. It adds
+`try-import /run/celesto/bazel.bazelrc` to abseil's `.bazelrc`, the one line a
+customer adds. Dependencies are fetched in an untimed step first. Failing
+abseil tests do not fail the job; only the cache result does.
