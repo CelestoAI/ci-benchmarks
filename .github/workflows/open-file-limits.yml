@@ -1,0 +1,86 @@
+# Checks that a CI job gets GitHub-hosted open-file and inotify limits.
+# Celesto runners used to keep the kernel default of 1024 open files, so
+# tools that open many files at once (Vitest on a large repository) failed
+# with "EMFILE: too many open files". The GitHub-hosted job is the reference.
+name: Open-file limits
+
+on:
+  push:
+    branches: [test/open-file-limits]
+  workflow_dispatch:
+    inputs:
+      celesto_runner:
+        description: Celesto runner label to test.
+        required: true
+        default: celesto-large
+        type: choice
+        options: [celesto-micro, celesto-large, celesto-memory]
+
+permissions:
+  contents: read
+
+jobs:
+  limits:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ['${{ inputs.celesto_runner || ''celesto-large'' }}', ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - name: Show the runner
+        run: |
+          echo "runner=$RUNNER_NAME label=${{ matrix.runner }}"
+          uname -a
+
+      - name: Report limits
+        run: |
+          echo "job step:     soft=$(ulimit -Sn) hard=$(ulimit -Hn)"
+          echo "sudo (root):  $(sudo sh -c 'echo soft=$(ulimit -Sn) hard=$(ulimit -Hn)')"
+          listener=$(pgrep -x Runner.Listener | head -1)
+          echo "listener:     $(grep 'open files' "/proc/$listener/limits")"
+          echo "inotify:      watches=$(cat /proc/sys/fs/inotify/max_user_watches) instances=$(cat /proc/sys/fs/inotify/max_user_instances)"
+          if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+            echo "container:    $(docker run --rm busybox sh -c 'echo soft=$(ulimit -Sn) hard=$(ulimit -Hn)' 2>&1 | tail -1)"
+          fi
+
+      - name: Job steps get at least 65536 open files
+        run: |
+          for kind in -Sn -Hn; do
+            value=$(ulimit $kind)
+            if [ "$value" != unlimited ] && [ "$value" -lt 65536 ]; then
+              echo "::error::ulimit $kind is $value, want at least 65536"; exit 1
+            fi
+          done
+          value=$(sudo sh -c 'ulimit -Sn')
+          if [ "$value" != unlimited ] && [ "$value" -lt 65536 ]; then
+            echo "::error::sudo soft limit is $value, want at least 65536"; exit 1
+          fi
+
+      - name: Celesto jobs get GitHub-hosted inotify limits
+        if: startsWith(matrix.runner, 'celesto-')
+        run: |
+          watches=$(cat /proc/sys/fs/inotify/max_user_watches)
+          instances=$(cat /proc/sys/fs/inotify/max_user_instances)
+          [ "$watches" -ge 655360 ] || { echo "::error::max_user_watches is $watches, want at least 655360"; exit 1; }
+          [ "$instances" -ge 1280 ] || { echo "::error::max_user_instances is $instances, want at least 1280"; exit 1; }
+
+      - name: Node holds 30000 files open at once
+        run: |
+          node <<'EOF'
+            const fs = require("fs");
+            const path = require("path");
+            const os = require("os");
+            const file = path.join(os.tmpdir(), "open-file-limits");
+            fs.writeFileSync(file, "x");
+            const fds = [];
+            try {
+              for (let i = 0; i < 30000; i++) fds.push(fs.openSync(file, "r"));
+              console.log(`opened ${fds.length} files at once`);
+            } catch (error) {
+              console.error(`failed after ${fds.length} open files: ${error.code}`);
+              process.exit(1);
+            } finally {
+              fds.forEach((fd) => fs.closeSync(fd));
+            }
+          EOF
