@@ -1,4 +1,4 @@
-# Checks that a CI job gets GitHub-hosted open-file and inotify limits.
+# Checks that a CI job gets the process limits of a GitHub-hosted runner.
 # Celesto runners used to keep the kernel default of 1024 open files, so
 # tools that open many files at once (Vitest on a large repository) failed
 # with "EMFILE: too many open files". The GitHub-hosted job is the reference.
@@ -73,13 +73,21 @@ jobs:
             echo "::error::sudo soft limit is $value, want at least 65536"; exit 1
           fi
 
-      - name: Celesto jobs get GitHub-hosted inotify limits
-        if: startsWith(matrix.runner, 'celesto-')
+      - name: Stack, memory maps and pids match GitHub-hosted
         run: |
-          watches=$(cat /proc/sys/fs/inotify/max_user_watches)
-          instances=$(cat /proc/sys/fs/inotify/max_user_instances)
-          [ "$watches" -ge 655360 ] || { echo "::error::max_user_watches is $watches, want at least 655360"; exit 1; }
-          [ "$instances" -ge 1280 ] || { echo "::error::max_user_instances is $instances, want at least 1280"; exit 1; }
+          [ "$(ulimit -Ss)" -ge 16384 ] || { echo "::error::stack is $(ulimit -Ss) KB, want at least 16384"; exit 1; }
+          maps=$(sysctl -n vm.max_map_count)
+          [ "$maps" -ge 1048576 ] || { echo "::error::vm.max_map_count is $maps, want at least 1048576"; exit 1; }
+          pids=$(sysctl -n kernel.pid_max)
+          [ "$pids" -ge 4194304 ] || { echo "::error::kernel.pid_max is $pids, want at least 4194304"; exit 1; }
+
+      - name: Docker containers get GitHub-hosted limits
+        run: |
+          read -r nofile stack nproc < <(docker run --rm ubuntu:24.04 bash -c 'echo $(ulimit -n) $(ulimit -s) $(ulimit -u)')
+          echo "container: nofile=$nofile stack=$stack nproc=$nproc"
+          [ "$nofile" = 65536 ] || { echo "::error::container open files is $nofile, want 65536"; exit 1; }
+          [ "$stack" = 16384 ] || { echo "::error::container stack is $stack KB, want 16384"; exit 1; }
+          [ "$nproc" = unlimited ] || { echo "::error::container processes is $nproc, want unlimited"; exit 1; }
 
       - name: Node holds 30000 files open at once
         run: |
