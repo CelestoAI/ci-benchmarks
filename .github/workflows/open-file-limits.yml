@@ -44,6 +44,22 @@ jobs:
             echo "container:    $(docker run --rm busybox sh -c 'echo soft=$(ulimit -Sn) hard=$(ulimit -Hn)' 2>&1 | tail -1)"
           fi
 
+      - name: Dump every limit
+        run: |
+          echo "== job step"; ulimit -a
+          echo "== sudo (root)"; sudo bash -c 'ulimit -a'
+          if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+            echo "== container"; docker run --rm ubuntu:24.04 bash -c 'ulimit -a'
+          fi
+          echo "== sysctl"
+          for key in fs.file-max fs.nr_open fs.inotify.max_user_watches fs.inotify.max_user_instances \
+            fs.inotify.max_queued_events fs.aio-max-nr vm.max_map_count vm.swappiness vm.overcommit_memory \
+            kernel.pid_max kernel.threads-max kernel.perf_event_paranoid kernel.unprivileged_userns_clone \
+            kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces net.core.somaxconn \
+            net.ipv4.ip_local_port_range net.ipv4.tcp_tw_reuse kernel.core_pattern; do
+            printf '%s = %s\n' "$key" "$(sysctl -n "$key" 2>/dev/null || echo missing)"
+          done
+
       - name: Job steps get at least 65536 open files
         run: |
           for kind in -Sn -Hn; do
