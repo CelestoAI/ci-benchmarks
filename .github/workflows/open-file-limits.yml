@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: ['${{ inputs.celesto_runner || ''celesto-large'' }}', ubuntu-latest]
+        runner: ['${{ inputs.celesto_runner || ''celesto-large'' }}', celesto-micro, ubuntu-latest]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
