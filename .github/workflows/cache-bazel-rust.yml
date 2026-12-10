@@ -120,6 +120,7 @@ jobs:
             build $TARGETS --color=no --curses=no \
             --action_env=CELESTO_BAZEL_TEST_SALT="$SALT" \
             --host_action_env=CELESTO_BAZEL_TEST_SALT="$SALT" \
+            --profile="$RUNNER_TEMP/profile.json.gz" \
             $FLAGS 2>&1 | tee "$RUNNER_TEMP/bazel.log"
           echo "WALL_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
@@ -132,6 +133,26 @@ jobs:
           echo "Rust crates in the graph: $(b cquery "kind('rust_library|rust_proc_macro', deps($TARGETS))" --output=label | wc -l)"
           echo "V8 / rusty_v8 targets in the graph (expect 0): $(b cquery "deps($TARGETS)" --output=label | grep -cE '^(@@?v8[_+]|@@?v8//|//third_party/v8|@@?v8_targets|.*crates__v8-)' || true)"
           ls -l "$(b cquery $TARGETS --output=files)" 2>/dev/null || true
+
+      - name: Where the time went (Bazel profile)
+        if: always()
+        run: |
+          python3 - "$RUNNER_TEMP/profile.json.gz" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import collections, gzip, json, sys
+
+          events = json.load(gzip.open(sys.argv[1]))["traceEvents"]
+          total = collections.Counter()
+          count = collections.Counter()
+          for e in events:
+              if e.get("ph") == "X" and "dur" in e:
+                  total[e.get("cat", "?")] += e["dur"]
+                  count[e.get("cat", "?")] += 1
+          print("\n#### Bazel profile: summed span time by category (all threads)\n")
+          print("| category | spans | summed seconds | mean ms |")
+          print("| --- | --- | --- | --- |")
+          for cat, us in total.most_common(15):
+              print(f"| {cat} | {count[cat]} | {us / 1e6:.0f} | {us / 1e3 / count[cat]:.1f} |")
+          PY
 
       - name: Check the remote cache result
         if: always()
