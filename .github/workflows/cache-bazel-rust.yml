@@ -130,7 +130,7 @@ jobs:
           bazel=$(command -v bazelisk || command -v bazel)
           b() { "$bazel" --noexperimental_remote_repo_contents_cache "$@" --color=no --curses=no 2>/dev/null; }
           echo "Rust crates in the graph: $(b cquery "kind('rust_library|rust_proc_macro', deps($TARGETS))" --output=label | wc -l)"
-          echo "V8 targets in the graph: $(b cquery "deps($TARGETS)" --output=label | grep -ci 'v8' || true)"
+          echo "V8 / rusty_v8 targets in the graph (expect 0): $(b cquery "deps($TARGETS)" --output=label | grep -cE '^(@@?v8[_+]|@@?v8//|//third_party/v8|@@?v8_targets|.*crates__v8-)' || true)"
           ls -l "$(b cquery $TARGETS --output=files)" 2>/dev/null || true
 
       - name: Check the remote cache result
