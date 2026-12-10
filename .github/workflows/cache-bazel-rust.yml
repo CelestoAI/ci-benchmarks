@@ -1,0 +1,182 @@
+# Bazel remote cache on a real Rust project: the OpenAI Codex CLI
+# (openai/codex, codex-rs, rules_rust + a hermetic LLVM toolchain) at a
+# pinned commit.
+#
+# Same rules as cache-bazel.yml: only default-branch jobs write to the cache;
+# pull requests and other branches only read it. A new `salt` is a cold cache.
+# Pull requests build on both runner sizes, each with its own salt, so every
+# pull request run is a cold build.
+#
+# Target: //codex-rs/cli:codex, the `codex` binary users install. It does not
+# pull in V8 (only code-mode-host does, and the CLI lists it as test data), so
+# a cold build fits a 4 vCPU runner.
+name: Cache tests - Bazel (Rust, openai/codex)
+on:
+  workflow_dispatch:
+    inputs:
+      salt:
+        description: Cache key salt (new value = cold cache)
+        type: string
+        default: base
+      expect:
+        description: What the remote cache must do
+        type: choice
+        options: [any, hits, misses]
+        default: any
+      flags:
+        description: Extra Bazel flags, e.g. --jobs=64
+        type: string
+        default: ''
+      runner:
+        description: Celesto runner label
+        type: string
+        default: celesto-large
+  push:
+    branches: [main]
+    paths: [.github/workflows/cache-bazel-rust.yml]
+  pull_request:
+    paths: [.github/workflows/cache-bazel-rust.yml]
+permissions:
+  contents: read
+env:
+  CODEX_SHA: 90b3e291d7c820c7d754a4a50f62e09dfba7c7c1
+  # codex's .bazelversion at CODEX_SHA.
+  USE_BAZEL_VERSION: 9.3.3
+  TARGETS: //codex-rs/cli:codex
+jobs:
+  bazel:
+    name: codex (${{ matrix.runner }}, salt ${{ github.event_name == 'pull_request' && 'per run' || inputs.salt || 'base' }}, expect ${{ inputs.expect || 'any' }}, flags ${{ inputs.flags || 'none' }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.event_name == 'pull_request' && '["celesto-large","celesto-xl"]' || format('["{0}"]', inputs.runner || 'celesto-large')) }}
+    runs-on: ["self-hosted", "${{ matrix.runner }}"]
+    timeout-minutes: 180
+    env:
+      # Pull request runs only read the cache: a per-run salt keeps them cold
+      # even after main has written the default salt.
+      SALT: ${{ github.event_name == 'pull_request' && format('pr-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.runner) || inputs.salt || 'base' }}
+      EXPECT: ${{ inputs.expect || 'any' }}
+      FLAGS: ${{ inputs.flags || '' }}
+      RUNNER_LABEL: ${{ matrix.runner }}
+    steps:
+      - name: Check the Celesto Bazel cache file
+        run: |
+          file=/run/celesto/bazel.bazelrc
+          if [ ! -f "$file" ]; then
+            echo "::error::$file is missing: the Bazel remote cache is off for this job"
+            exit 1
+          fi
+          sed -E 's#/bazel/[^/[:space:]]+#/bazel/<secret>#' "$file"
+          echo "vCPU: $(nproc), memory: $(free -g | awk '/^Mem:/ {print $2}') GiB"
+          echo "VCPUS=$(nproc)" >> "$GITHUB_ENV"
+
+      - name: Check out openai/codex
+        run: |
+          git init -q codex
+          cd codex
+          git fetch -q --depth 1 https://github.com/openai/codex "$CODEX_SHA"
+          git checkout -q FETCH_HEAD
+          # The one line a customer adds, plus common remote cache settings.
+          # codex's .bazelrc keeps a local disk cache under ~/.cache; turn it
+          # off so only the Celesto remote cache can serve results.
+          cat >> .bazelrc <<'EOF'
+          try-import /run/celesto/bazel.bazelrc
+          common --disk_cache=
+          build --remote_download_outputs=minimal
+          build --remote_local_fallback
+          build --remote_timeout=60
+          EOF
+          tail -5 .bazelrc
+
+      - name: Install Bazelisk
+        run: |
+          if ! command -v bazelisk >/dev/null && ! command -v bazel >/dev/null; then
+            mkdir -p "$HOME/.local/bin"
+            curl -fsSL -o "$HOME/.local/bin/bazel" \
+              https://github.com/bazelbuild/bazelisk/releases/download/v1.27.0/bazelisk-linux-amd64
+            chmod +x "$HOME/.local/bin/bazel"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
+      # codex's own CI starts Bazel with the remote repository contents cache
+      # off (a Bazel 9 materialization bug); do the same on every command.
+      - name: Fetch dependencies (not timed)
+        working-directory: codex
+        run: |
+          bazel=$(command -v bazelisk || command -v bazel)
+          "$bazel" --noexperimental_remote_repo_contents_cache \
+            fetch $TARGETS --color=no --curses=no
+
+      - name: bazel build //codex-rs/cli:codex
+        working-directory: codex
+        run: |
+          bazel=$(command -v bazelisk || command -v bazel)
+          start=$(date +%s)
+          set -o pipefail
+          # The salt goes into target and exec (build script, proc macro)
+          # actions, so a new salt misses on every action.
+          "$bazel" --noexperimental_remote_repo_contents_cache \
+            build $TARGETS --color=no --curses=no \
+            --action_env=CELESTO_BAZEL_TEST_SALT="$SALT" \
+            --host_action_env=CELESTO_BAZEL_TEST_SALT="$SALT" \
+            $FLAGS 2>&1 | tee "$RUNNER_TEMP/bazel.log"
+          echo "WALL_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      - name: Build graph (not timed)
+        if: always()
+        working-directory: codex
+        run: |
+          bazel=$(command -v bazelisk || command -v bazel)
+          b() { "$bazel" --noexperimental_remote_repo_contents_cache "$@" --color=no --curses=no 2>/dev/null; }
+          echo "Rust crates in the graph: $(b cquery "kind('rust_library|rust_proc_macro', deps($TARGETS))" --output=label | wc -l)"
+          echo "V8 targets in the graph: $(b cquery "deps($TARGETS)" --output=label | grep -ci 'v8' || true)"
+          ls -l "$(b cquery $TARGETS --output=files)" 2>/dev/null || true
+
+      - name: Check the remote cache result
+        if: always()
+        run: |
+          python3 - "$RUNNER_TEMP/bazel.log" <<'PY'
+          import os, re, sys
+
+          log = re.sub(r"\x1b\[[0-9;]*m", "", open(sys.argv[1], errors="replace").read())
+          lines = re.findall(r"INFO: (\d+) processes?: (.*)\.", log)
+          if not lines:
+              sys.exit("no 'INFO: N processes' line in the Bazel output")
+          total, parts = int(lines[-1][0]), lines[-1][1]
+          counts = {kind.strip(): int(n) for n, kind in re.findall(r"(\d+) ([a-z][a-z -]*)", parts)}
+          hits = counts.get("remote cache hit", 0)
+          internal = counts.get("internal", 0)
+          executed = sum(n for kind, n in counts.items() if kind not in ("remote cache hit", "internal"))
+          work = hits + executed
+          rate = hits / work if work else 0.0
+          warnings = len(re.findall(r"WARNING: .*[Rr]emote [Cc]ache", log))
+          ref = os.environ["GITHUB_REF"]
+          default = os.environ.get("DEFAULT_BRANCH", "main")
+          writer = os.environ["GITHUB_EVENT_NAME"] != "pull_request" and ref == f"refs/heads/{default}"
+          expect = os.environ["EXPECT"]
+          summary = (
+              "### Bazel remote cache (openai/codex, `//codex-rs/cli:codex`)\n\n"
+              "| runner | vCPU | salt | ref | cache role | wall | processes | remote hits | executed | hit rate | cache warnings |\n"
+              "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+              f"| `{os.environ['RUNNER_LABEL']}` | {os.environ.get('VCPUS', '?')} | `{os.environ['SALT']}` | `{ref}` "
+              f"| {'writes' if writer else 'read only'} "
+              f"| {os.environ.get('WALL_SECONDS', '?')} s | {total} | {hits} | {executed} | {rate:.0%} | {warnings} |\n\n"
+              f"Bazel: `{lines[-1][0]} processes: {parts}`\n"
+          )
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(summary)
+          if expect == "hits" and rate < 0.9:
+              sys.exit(f"expected remote cache hits, got {hits} of {work} actions ({rate:.0%})")
+          if expect == "misses" and hits:
+              sys.exit(f"expected no remote cache hits, got {hits}")
+          print(f"PASS expect={expect}")
+          PY
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
+      - name: Cache proxy warnings
+        if: always()
+        run: |
+          grep -iE 'warn|error' /tmp/celesto-ci-cache-proxy.log | sed -E 's/^.*(WARN|ERROR)/\1/' | sed -E 's/entry_id=[0-9]+//' | sort | uniq -c | sort -rn | head -20 || true
