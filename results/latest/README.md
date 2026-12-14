@@ -6,7 +6,7 @@ The summary shows p50 times across successful jobs, in minutes and seconds. Lowe
 
 RunsOn’s [public dashboard](https://runs-on.com/benchmarks/runners/) lets readers choose build-step, whole-job, or wait-plus-job timing. These build columns use workload phases only; they exclude queue time and runner overhead.
 
-- **Celesto:** this repository's [runner suites](../../docs/suites.md), the [December 14 runs](../2026-12-14/README.md) (one job per suite). No burst run, so no queue time.
+- **Celesto:** this repository's [runner suites](../../docs/suites.md), the [December 14 runs](../2026-12-14/README.md) (one job per suite; queue from one 15-job burst).
 - **RunsOn:** its suggested 4 vCPU x64 default, m8a.xlarge on EBS gp3, from [public benchmark data](https://github.com/runs-on-demo/benchmark-public), last 30 days.
 - **Other providers:** [runs-on.com public benchmark data](https://github.com/runs-on-demo/benchmark-public), last 30 days. Same workloads and settings, measured by runs-on.com on their accounts.
 
