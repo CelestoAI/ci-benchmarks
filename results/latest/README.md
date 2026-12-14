@@ -19,8 +19,8 @@ Estimated cost of one run: the provider’s published price per running minute t
 
 | Provider | Price / min | Rust | Node | Docker | Cache |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| GitHub | $0.0120 | $0.0482 | $0.0228 | $0.1477 | $0.0117 |
 | **Celesto** | $0.0013 | $0.0020 | $0.0010 | $0.0072 | $0.0004 |
+| GitHub | $0.0120 | $0.0482 | $0.0228 | $0.1477 | $0.0117 |
 | Blacksmith | $0.0080 | $0.0151 | $0.0065 | $0.0417 | $0.0021 |
 | Namespace | $0.0120* | $0.0188 | $0.0086 | $0.0544 | $0.0058 |
 | RunsOn m8a.xlarge | $0.0044 | $0.0082 | $0.0044 | $0.0385 | $0.0023 |

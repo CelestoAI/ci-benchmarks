@@ -137,9 +137,9 @@ const p50 = {};
 for (const p of providers) {
   p50[p] = COLUMNS.map(([, suite, get]) => med(suite, p, get));
 }
-// Keep GitHub's baseline next to Celesto; other providers follow alphabetically.
+// Celesto first, then GitHub's baseline; other providers follow alphabetically.
 const SHORT = { 'RunsOn m8a.xlarge': 'RunsOn' }; // display names for the summary chart
-const referenceOrder = ['GitHub', 'Celesto'];
+const referenceOrder = ['Celesto', 'GitHub'];
 const rows = providers.filter((p) => p50[p].some((x) => x != null)).sort((a, b) =>
   (referenceOrder.indexOf(a) < 0 ? 2 : referenceOrder.indexOf(a)) -
   (referenceOrder.indexOf(b) < 0 ? 2 : referenceOrder.indexOf(b)) || (SHORT[a] ?? a).localeCompare(SHORT[b] ?? b));
