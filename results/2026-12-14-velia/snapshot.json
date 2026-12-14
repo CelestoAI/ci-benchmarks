@@ -1,0 +1,283 @@
+{
+  "date": "2026-12-14",
+  "runner": "celesto-large (4 vCPU, 16 GB)",
+  "host": {
+    "provider": "velia",
+    "location": "New York",
+    "cpu": "AMD Ryzen 9 9950X",
+    "other_customers_excluded": true
+  },
+  "suites": {
+    "rust": {
+      "run": {
+        "id": 49288630515,
+        "attempt": 1,
+        "repository": "CelestoAI/ci-benchmarks",
+        "date": "2026-12-14"
+      },
+      "results": [
+        {
+          "provider": "celesto",
+          "iteration": 1,
+          "status": "success",
+          "failedAt": null,
+          "runner": "celesto-rs-a57c8bf12d7efbe0898612ac5f5e2133",
+          "queueSeconds": 7,
+          "jobSeconds": 94,
+          "workloadSeconds": 92,
+          "phases": [
+            {
+              "name": "checkout",
+              "seconds": 1,
+              "status": "success"
+            },
+            {
+              "name": "system packages",
+              "seconds": 3,
+              "status": "success"
+            },
+            {
+              "name": "toolchain",
+              "seconds": 5,
+              "status": "success"
+            },
+            {
+              "name": "cargo fmt",
+              "seconds": 0,
+              "status": "success"
+            },
+            {
+              "name": "cargo test",
+              "seconds": 54,
+              "status": "success"
+            },
+            {
+              "name": "cargo clippy",
+              "seconds": 23,
+              "status": "success"
+            },
+            {
+              "name": "cargo clippy (no features)",
+              "seconds": 6,
+              "status": "success"
+            }
+          ],
+          "metrics": null
+        }
+      ]
+    },
+    "node": {
+      "run": {
+        "id": 49289046863,
+        "attempt": 1,
+        "repository": "CelestoAI/ci-benchmarks",
+        "date": "2026-12-14"
+      },
+      "results": [
+        {
+          "provider": "celesto",
+          "iteration": 1,
+          "status": "success",
+          "failedAt": null,
+          "runner": "celesto-rs-ff70917faa9f632a60e104a065776540",
+          "queueSeconds": 6,
+          "jobSeconds": 48,
+          "workloadSeconds": 43,
+          "phases": [
+            {
+              "name": "toolchain",
+              "seconds": 1,
+              "status": "success"
+            },
+            {
+              "name": "clone",
+              "seconds": 2,
+              "status": "success"
+            },
+            {
+              "name": "bun install",
+              "seconds": 8,
+              "status": "success"
+            },
+            {
+              "name": "typecheck",
+              "seconds": 32,
+              "status": "success"
+            }
+          ],
+          "metrics": null
+        }
+      ]
+    },
+    "docker": {
+      "run": {
+        "id": 49289391185,
+        "attempt": 1,
+        "repository": "CelestoAI/ci-benchmarks",
+        "date": "2026-12-14"
+      },
+      "results": [
+        {
+          "provider": "celesto",
+          "iteration": 1,
+          "status": "success",
+          "failedAt": null,
+          "runner": "celesto-rs-574cf00bf94d670684ebefb53a754388",
+          "queueSeconds": 7,
+          "jobSeconds": 333,
+          "workloadSeconds": 322,
+          "phases": [
+            {
+              "name": "fetch source",
+              "seconds": 19,
+              "status": "success"
+            },
+            {
+              "name": "buildx setup",
+              "seconds": 4,
+              "status": "success"
+            },
+            {
+              "name": "docker build",
+              "seconds": 299,
+              "status": "success"
+            }
+          ],
+          "metrics": null
+        }
+      ]
+    },
+    "cache": {
+      "run": {
+        "id": 49290568547,
+        "attempt": 1,
+        "repository": "CelestoAI/ci-benchmarks",
+        "date": "2026-12-14"
+      },
+      "results": [
+        {
+          "provider": "celesto",
+          "iteration": 1,
+          "status": "success",
+          "failedAt": null,
+          "runner": "celesto-rs-bebcf39708402e8a038c8aa7d7b62ad0",
+          "queueSeconds": 7,
+          "jobSeconds": 25,
+          "workloadSeconds": 17,
+          "phases": [
+            {
+              "name": "cache save",
+              "seconds": 9,
+              "status": "success"
+            },
+            {
+              "name": "cache restore",
+              "seconds": 8,
+              "status": "success"
+            },
+            {
+              "name": "verify",
+              "seconds": 0,
+              "status": "success"
+            }
+          ],
+          "metrics": null
+        }
+      ]
+    },
+    "hardware": {
+      "run": {
+        "id": 49290810297,
+        "attempt": 1,
+        "repository": "CelestoAI/ci-benchmarks",
+        "date": "2026-12-14"
+      },
+      "results": [
+        {
+          "provider": "celesto",
+          "iteration": 1,
+          "status": "success",
+          "failedAt": null,
+          "runner": "celesto-rs-ada0880ac8633a323523383129ec05d1",
+          "queueSeconds": 8,
+          "jobSeconds": 290,
+          "workloadSeconds": null,
+          "phases": [],
+          "metrics": {
+            "cpu": {
+              "sysbenchSingleEps": 6290.35,
+              "sysbenchMultiEps": 24995.93,
+              "sevenZipMips": 31241
+            },
+            "groupSeconds": {
+              "cpu": 56.9,
+              "memory": 5.8,
+              "disk": 135.2,
+              "network": 6.8,
+              "docker": 5.6,
+              "postgres": 68.4
+            },
+            "memory": {
+              "readMiBps": 40866.46,
+              "writeMiBps": 31239.32
+            },
+            "disk": {
+              "directory": "/tmp/celesto-actions-runner/_work/ci-benchmarks/ci-benchmarks/.fio",
+              "seqRead": {
+                "MiBps": 17686.2,
+                "iops": 17685,
+                "p99us": 2244.6
+              },
+              "seqWrite": {
+                "MiBps": 10512.7,
+                "iops": 10511,
+                "p99us": 3391.5
+              },
+              "randRead": {
+                "MiBps": 3241,
+                "iops": 829698,
+                "p99us": 185.3
+              },
+              "randWrite": {
+                "MiBps": 2114.4,
+                "iops": 541274,
+                "p99us": 292.9
+              },
+              "randReadQd1": {
+                "MiBps": 480,
+                "iops": 122890,
+                "p99us": 10.4
+              },
+              "syncWrite": {
+                "MiBps": 76.7,
+                "iops": 19639,
+                "p99us": 31.9
+              }
+            },
+            "network": {
+              "cdnDownload": {
+                "MiBps": 19.9,
+                "MiB": 133.6,
+                "seconds": 6.712643
+              },
+              "githubDownload": {
+                "MiBps": 294.5,
+                "MiB": 34.3,
+                "seconds": 0.116464
+              }
+            },
+            "docker": {
+              "image": "node:24-bookworm",
+              "pullSeconds": 5.09,
+              "firstRunSeconds": 0.43
+            },
+            "postgres": {
+              "readOnlyTps": 83918.207704,
+              "readWriteTps": 8915.164317
+            }
+          }
+        }
+      ]
+    }
+  }
+}
