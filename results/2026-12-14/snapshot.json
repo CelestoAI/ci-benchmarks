@@ -1,12 +1,6 @@
 {
   "date": "2026-12-14",
   "runner": "celesto-large (4 vCPU, 16 GB)",
-  "host": {
-    "provider": "velia",
-    "location": "New York",
-    "cpu": "AMD Ryzen 9 9950X",
-    "other_customers_excluded": true
-  },
   "suites": {
     "rust": {
       "run": {
