@@ -1,6 +1,6 @@
 # December 14 Celesto runs
 
-Run date: **December 14, 2026**. We ran the [runner suites](../../docs/suites.md) once each on Celesto Large (4 vCPU, 16 GB, x64), one at a time from `main` at `64e5f59`. Burst was not run.
+Run date: **December 14, 2026**. We ran the [runner suites](../../docs/suites.md) once each on Celesto Large (4 vCPU, 16 GB, x64), one at a time from `main` at `64e5f59`. Burst ran once: [49297260804](https://github.com/CelestoAI/ci-benchmarks/actions/runs/49297260804), queue p50 14s across 15 jobs.
 
 ## Workload results
 
