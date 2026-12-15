@@ -1,0 +1,37 @@
+name: checkout-workers
+run-name: checkout-workers ${{ inputs.label }}
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: runner label
+        default: celesto-large
+      repo:
+        description: repository to check out
+        default: https://github.com/torvalds/linux.git
+      rounds:
+        default: "6"
+jobs:
+  bench:
+    runs-on: ${{ inputs.label }}
+    timeout-minutes: 40
+    steps:
+      - name: Measure git checkout with 1 worker vs the image default
+        run: |
+          set -euo pipefail
+          echo "nproc=$(nproc)"; git --version
+          echo "system checkout.workers=$(git config --system --get checkout.workers || echo UNSET)"
+          git clone -q --no-checkout --depth=1 "${{ inputs.repo }}" /tmp/src
+          cd /tmp/src
+          t() { local s=$(date +%s.%N); "$@" >/dev/null 2>&1; echo "$(echo "$(date +%s.%N) - $s" | bc)"; }
+          for i in $(seq 1 ${{ inputs.rounds }}); do
+            for mode in 1 default; do
+              rm -rf /tmp/wt && mkdir /tmp/wt
+              sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null || true
+              export GIT_WORK_TREE=/tmp/wt GIT_INDEX_FILE=/tmp/idx.$mode.$i
+              if [ $mode = 1 ]; then d=$(t git -c checkout.workers=1 checkout -f HEAD)
+              else d=$(t git checkout -f HEAD); fi
+              echo "RESULT label=${{ inputs.label }} nproc=$(nproc) round=$i mode=$mode seconds=$d"
+              unset GIT_WORK_TREE GIT_INDEX_FILE
+            done
+          done
