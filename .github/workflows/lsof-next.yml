@@ -1,0 +1,95 @@
+# Can a browser-test harness prove it owns its Next.js server's port?
+#
+# Harnesses look up the listener with `lsof -t -iTCP:<port> -sTCP:LISTEN` and
+# check that it descends from the process they started. Next.js renames its
+# server "next-server (vX.Y.Z)"; the kernel cuts that to "next-server (v1".
+# Ubuntu 24.04's lsof 4.95 drops any process whose name has an unpaired "("
+# (lsof-org/lsof#359, fixed in 4.99.7), so the lookup finds nothing.
+#
+# GitHub-hosted ubuntu-24.04 ships that lsof and is expected to fail; it runs
+# as the control.
+name: lsof finds Next.js server
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/lsof-next]
+
+permissions:
+  contents: read
+
+jobs:
+  next-listener:
+    name: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: celesto-large
+            expected_to_pass: true
+          - runner: ubuntu-24.04
+            expected_to_pass: false
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ !matrix.expected_to_pass }}
+    timeout-minutes: 15
+    env:
+      NEXT_VERSION: 16.5.3
+      REACT_VERSION: 19.2.0
+      PORT: 3123
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: lsof in use
+        run: |
+          command -v lsof
+          lsof -v 2>&1 | grep -m1 revision
+      - name: Build a Next.js app
+        run: |
+          mkdir app && cd app
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund "next@$NEXT_VERSION" "react@$REACT_VERSION" "react-dom@$REACT_VERSION"
+          mkdir -p app
+          printf 'export default function Page() { return <h1>ok</h1> }\n' > app/page.js
+          printf 'export default function Layout({ children }) { return <html><body>{children}</body></html> }\n' > app/layout.js
+          npx next build
+      - name: Start next and prove ownership of its port
+        working-directory: app
+        run: |
+          npx next start -p "$PORT" > "$RUNNER_TEMP/next.log" 2>&1 &
+          starter=$!
+          trap 'kill $starter 2>/dev/null || true' EXIT
+          for _ in $(seq 60); do curl -fs "http://127.0.0.1:$PORT" >/dev/null && break; sleep 0.5; done
+          curl -fs "http://127.0.0.1:$PORT" | grep -q '<h1>ok</h1>'
+          ps -o pid,ppid,comm,args -u "$(id -u)" | grep -E 'next|PID'
+          lsof -nP -iTCP:"$PORT" -sTCP:LISTEN || true
+          listener=$(lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN || true)
+          if [ -z "$listener" ]; then
+            echo "::error::lsof found no listener on port $PORT"
+            exit 1
+          fi
+          echo "listener=$listener comm=[$(cat /proc/$listener/comm)]"
+          pid=$listener
+          while [ "$pid" -gt 1 ] && [ "$pid" != "$starter" ]; do
+            pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+          done
+          if [ "$pid" != "$starter" ]; then
+            echo "::error::listener $listener does not descend from next start ($starter)"
+            exit 1
+          fi
+          echo "listener $listener descends from next start ($starter)"
+
+  debugging-tools:
+    name: celesto-large tools
+    runs-on: celesto-large
+    timeout-minutes: 5
+    steps:
+      - name: Tools are on PATH for the job user
+        run: |
+          for tool in lsof ss fuser inotifywait nethogs iotop tcpdump htop btop ps pgrep lsblk findmnt; do
+            printf '%-12s %s\n' "$tool" "$(command -v "$tool" || echo MISSING)"
+          done
+          for tool in lsof ss fuser inotifywait nethogs iotop tcpdump htop btop ps pgrep lsblk findmnt; do
+            command -v "$tool" >/dev/null
+          done
