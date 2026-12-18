@@ -49,6 +49,7 @@ jobs:
         run: |
           mkdir app && cd app
           npm init -y >/dev/null
+          npm pkg set type=module
           npm install --no-audit --no-fund "next@$NEXT_VERSION" "react@$REACT_VERSION" "react-dom@$REACT_VERSION"
           mkdir -p app
           printf 'export default function Page() { return <h1>ok</h1> }\n' > app/page.js
