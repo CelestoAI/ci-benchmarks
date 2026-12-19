@@ -10,7 +10,7 @@ rows=""
 check() {
   local name="$1"; shift
   local out rc
-  out="$(timeout 60 bash -c "$*" 2>&1)"; rc=$?
+  out="$(timeout 60 bash -o pipefail -c "$*" 2>&1)"; rc=$?
   out="$(printf '%s' "$out" | tail -n 3 | tr '\n' ' ' | cut -c1-160)"
   if [ "$rc" -eq 0 ]; then pass=$((pass+1)); status=PASS; else fail=$((fail+1)); status="FAIL($rc)"; fi
   printf '%-38s %-9s %s\n' "$name" "$status" "$out"
@@ -20,6 +20,13 @@ check() {
 echo "== environment"
 echo "PID 1: $(cat /proc/1/comm) ($(readlink /proc/1/exe 2>/dev/null))"
 echo "kernel: $(uname -r)  os: $(. /etc/os-release; echo "$PRETTY_NAME")"
+echo "uptime at probe start: $(cut -d' ' -f1 /proc/uptime)s"
+echo "memory (MiB):"; free -m | sed -n 1,2p
+if [ "$(cat /proc/1/comm)" = systemd ]; then
+  systemd-analyze 2>/dev/null | head -1 || true
+  echo "systemd units running: $(systemctl list-units --type=service --state=running --no-legend 2>/dev/null | wc -l)"
+  ps -eo rss=,comm= | awk '$2 ~ /^(systemd|systemd-journal|systemd-logind|systemd-udevd|dbus-daemon|polkitd|cron)/ {s+=$1; printf "  %s %d KiB\n", $2, $1} END {printf "systemd-family RSS: %.1f MiB\n", s/1024}'
+fi
 echo "== checks"
 
 check "systemctl binary present"        'command -v systemctl && systemctl --version | head -1'

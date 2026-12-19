@@ -1,5 +1,7 @@
 # Which systemd and service operations work inside a job, on Celesto and on a
 # GitHub-hosted runner. Checks never fail the job; read each job summary.
+# To probe a candidate image, put its runner label (for example
+# celesto-canary-2026-12-19.2) in systemd-probe-candidate.txt and push.
 name: systemd probe
 
 on:
@@ -11,16 +13,28 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      runners: ${{ steps.plan.outputs.runners }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: plan
+        run: |
+          candidate=$(tr -d '[:space:]' < systemd-probe-candidate.txt 2>/dev/null || true)
+          if [ -n "$candidate" ]; then
+            echo "runners=[\"celesto-large\",\"ubuntu-24.04\",\"$candidate\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo 'runners=["celesto-large","ubuntu-24.04"]' >> "$GITHUB_OUTPUT"
+          fi
+
   probe:
-    name: ${{ matrix.label }}
+    name: ${{ matrix.runner }}
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - label: celesto
-            runner: celesto-large
-          - label: github-hosted
-            runner: ubuntu-24.04
+        runner: ${{ fromJSON(needs.plan.outputs.runners) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
