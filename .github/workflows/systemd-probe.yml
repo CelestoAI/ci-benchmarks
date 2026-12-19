@@ -1,0 +1,29 @@
+# Which systemd and service operations work inside a job, on Celesto and on a
+# GitHub-hosted runner. Checks never fail the job; read each job summary.
+name: systemd probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [systemd-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: celesto
+            runner: celesto-large
+          - label: github-hosted
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Probe
+        run: SUMMARY="$GITHUB_STEP_SUMMARY" bash scripts/systemd-probe.sh
